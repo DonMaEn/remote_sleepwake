@@ -38,6 +38,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -85,6 +86,14 @@ DEFAULTS = {
     "sleep_state": "mem",           # written to power_state_file; 'mem' uses mem_sleep (deep)
     "local_session_blocks": True,
     "remote_connection_blocks": False,
+    # SSH-listen wake path: a listener on `port` holds the machine awake while
+    # a connection is active. On accept it writes `hold_file` (blocks suspend
+    # like the main hold file) and `flag_file` (a local wake flag `check()`
+    # honors alongside the provider flag). Enabled by default (user decision
+    # 2026-12-22); disable with {"ssh_listen": {"enabled": false}}.
+    "ssh_listen": {"enabled": True, "port": 2222,
+                   "hold_file": "/run/sleepwake/ssh-hold",
+                   "flag_file": "/run/sleepwake/ssh-flag"},
 }
 TRUE_VALUES = {"true", "1", "yes", "on", "wake", "awake"}
 TCP_ESTABLISHED = "01"
@@ -608,6 +617,9 @@ def human_activity(cfg: dict) -> tuple[bool, str]:
     """Things that mean the machine is genuinely in use (resets the idle timer)."""
     if Path(cfg["hold_file"]).exists():
         return True, "hold file"
+    sl = cfg.get("ssh_listen") or {}
+    if sl.get("hold_file") and Path(sl["hold_file"]).exists():
+        return True, "ssh listener connection"
     hb = hermes_turn_busy(cfg)
     if hb:
         return True, hb
@@ -636,6 +648,98 @@ def activity(cfg: dict) -> tuple[bool, str]:
     if wb:
         return True, wb
     return False, "idle"
+
+
+# ---------------------------------------------------------------------------
+# ssh-listen wake path
+# ---------------------------------------------------------------------------
+def _ssh_set_files(cfg: dict, on: bool) -> None:
+    """Write/clear the listener's hold + local flag files together."""
+    sl = cfg.get("ssh_listen") or {}
+    for key in ("hold_file", "flag_file"):
+        p = sl.get(key) or ""
+        if not p:
+            continue
+        try:
+            if on:
+                Path(p).parent.mkdir(parents=True, exist_ok=True)
+                Path(p).write_text(time.strftime("%Y-%m-%d %H:%M:%S"))
+            elif Path(p).exists():
+                Path(p).unlink()
+        except OSError:
+            pass
+
+
+def ssh_flag_active(cfg: dict) -> bool:
+    """True while the ssh listener holds a live connection (flag file set)."""
+    p = (cfg.get("ssh_listen") or {}).get("flag_file") or ""
+    if not p:
+        return False
+    try:
+        return bool(Path(p).read_text().strip())
+    except OSError:
+        return False
+
+
+def ssh_listener_loop(cfg: dict, sock) -> None:
+    """Accept connections on `sock`; hold + flag while any connection is open.
+
+    Any TCP connection counts (the listener is a wake path, not an SSH server:
+    it never speaks the protocol). The hold file blocks suspend via
+    human_activity(); the flag file is the local wake flag `check()` honors.
+    """
+    lock = threading.Lock()
+    state = {"n": 0}
+
+    def serve(conn) -> None:
+        try:
+            while conn.recv(4096):
+                pass
+        except OSError:
+            pass
+        finally:
+            conn.close()
+            with lock:
+                state["n"] -= 1
+                last = state["n"] == 0
+            if last:
+                _ssh_set_files(cfg, False)
+
+    while True:
+        try:
+            conn, _addr = sock.accept()
+        except OSError:
+            break
+        with lock:
+            state["n"] += 1
+        _ssh_set_files(cfg, True)
+        threading.Thread(target=serve, args=(conn,), daemon=True).start()
+
+
+def start_ssh_listener(cfg: dict):
+    """Bind the listen port and spawn the accept thread; None on bind failure.
+
+    A bind failure (port taken, no permission) logs and disables the path —
+    it must never kill the daemon loop.
+    """
+    sl = cfg.get("ssh_listen") or {}
+    if not sl.get("enabled"):
+        return None
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        sock.bind(("0.0.0.0", int(sl.get("port", 2222))))
+        sock.listen(8)
+    except OSError as e:
+        log(f"ssh_listen: cannot bind port {sl.get('port')} ({e}) — disabled")
+        sock.close()
+        return None
+    t = threading.Thread(target=ssh_listener_loop, args=(cfg, sock),
+                         daemon=True, name="ssh-listen")
+    t.start()
+    log(f"ssh_listen: listening on :{sl.get('port')} "
+        f"(hold {sl.get('hold_file')}, flag {sl.get('flag_file')})")
+    return t
 
 
 # ---------------------------------------------------------------------------
@@ -1101,6 +1205,16 @@ class Runtime:
             if tg.get("on_flag", True):
                 telegram_send(cfg, text)
 
+        # ssh-listen wake path: a live listener connection is a local flag the
+        # same as a provider flag (hold + stay awake), but no Telegram notice —
+        # the connection itself is the signal.
+        ssh_flag = ssh_flag_active(cfg)
+        if ssh_flag and not flag_true:
+            flag_true, raw = True, "ssh listener connection"
+            self.holding = True
+            self._set_hold(True)
+            log("ssh listener flag -> staying awake until suspended")
+
         if not flag_true:
             # no message came in while we slept (or the plugin already consumed it):
             # don't leave the marker behind to swallow a later, normal message
@@ -1135,6 +1249,7 @@ def run_daemon(cfg: dict, test_cycles: int | None = None, dry_run: bool = False,
                test_max_attempts: int = 2, test_timeout_s: float | None = None) -> int:
     rt = Runtime(cfg)
     rt.ensure_control()
+    start_ssh_listener(cfg)
     rt.arm(time.time() + cfg["interval_s"])
     log(f"daemon started v{VERSION}: sleep {cfg['interval_s']}s, settle {cfg['settle_s']}s, "
         f"idle timeout {cfg['idle_timeout_s']}s{' [dry-run]' if dry_run else ''}")
@@ -1279,6 +1394,9 @@ def cmd_status(cfg: dict) -> int:
     jobs = read_jobs(cfg) if (cfg.get("hermes") or {}).get("enabled") else []
     overdue = [j.get("name") for j in jobs if _job_due(j, time.time())]
     print(f"cron: {len(jobs)} job(s), overdue={overdue}, running={_running(cfg)}")
+    sl = cfg.get("ssh_listen") or {}
+    print(f"ssh_listen: enabled={bool(sl.get('enabled'))} port={sl.get('port')} "
+          f"hold={Path(sl.get('hold_file') or '').exists()} flag={ssh_flag_active(cfg)}")
     print("tailscale_ips=" + ",".join(sorted(tailscale_ips())))
     return 0
 
@@ -1331,11 +1449,55 @@ def cmd_selftest(cfg: dict) -> int:
     test["hermes"] = {"enabled": False, "home": "", "user": "", "bin": "", "cron_timeout_s": 60}
     test["telegram"] = {"token": "", "chat_id": "", "on_flag": False, "wake_text": ""}
     test["flag"] = {"provider": "ntfy", "url": ""}
+    # keep the ssh listener out of the test too (port clash with a running daemon)
+    test["ssh_listen"] = {"enabled": False, "port": 0,
+                          "hold_file": f"/tmp/sleepwake-selftest-ssh-hold-{os.getpid()}",
+                          "flag_file": f"/tmp/sleepwake-selftest-ssh-flag-{os.getpid()}"}
     print("SELFTEST: one real sleep/wake cycle now (wake alarm at interval + alarm_margin_s)", flush=True)
     rc = run_daemon(test, test_cycles=1,
                     test_timeout_s=20 + float(test.get("alarm_margin_s", 0)) + 300)
     print("SELFTEST PASS" if rc == 0 else "SELFTEST FAIL", flush=True)
     return rc
+
+
+def cmd_ssh_listen_test(cfg: dict) -> int:
+    """Verify the listener sets/clears hold+flag on connect/disconnect (no root).
+
+    Binds an ephemeral port, runs the accept loop in a thread, connects a real
+    client, and asserts the hold/flag files appear on connect and disappear on
+    the last disconnect.
+    """
+    base = f"/tmp/sleepwake-ssh-listen-test-{os.getpid()}"
+    test = json.loads(json.dumps(cfg))
+    test["ssh_listen"] = {"enabled": True, "port": 0,
+                          "hold_file": base + ".hold", "flag_file": base + ".flag"}
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(("127.0.0.1", 0))
+    sock.listen(4)
+    port = sock.getsockname()[1]
+    threading.Thread(target=ssh_listener_loop, args=(test, sock),
+                     daemon=True, name="ssh-listen-test").start()
+
+    def wait_for(pred, timeout=3.0):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if pred():
+                return True
+            time.sleep(0.02)
+        return False
+
+    hold, flag = Path(test["ssh_listen"]["hold_file"]), Path(test["ssh_listen"]["flag_file"])
+    ok = True
+    client = socket.create_connection(("127.0.0.1", port), timeout=5)
+    ok &= wait_for(lambda: hold.exists() and flag.exists())
+    print(f"connect    -> hold={hold.exists()} flag={flag.exists()}")
+    client.close()
+    ok &= wait_for(lambda: not hold.exists() and not flag.exists())
+    print(f"disconnect -> hold={hold.exists()} flag={flag.exists()}")
+    sock.close()
+    print("SSH-LISTEN TEST PASS" if ok else "SSH-LISTEN TEST FAIL", flush=True)
+    return 0 if ok else 1
 
 
 def cmd_flag(cfg: dict, action: str) -> int:
@@ -1634,7 +1796,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="exit after N real suspend/resume cycles (for testing)")
     p.add_argument("--dry-run", action="store_true", help="log decisions, never suspend")
 
-    for name in ("status", "flag", "uninstall", "request", "selftest"):
+    for name in ("status", "flag", "uninstall", "request", "selftest", "ssh-listen-test"):
         p = sub.add_parser(name)
         add_cfg(p)
         if name == "flag":
@@ -1719,6 +1881,8 @@ def main(argv=None) -> int:
         return cmd_request(cfg, getattr(args, "action", "suspend") or "suspend")
     if args.cmd == "selftest":
         return cmd_selftest(cfg)
+    if args.cmd == "ssh-listen-test":
+        return cmd_ssh_listen_test(cfg)
     return 2
 
 

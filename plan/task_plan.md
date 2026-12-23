@@ -40,7 +40,7 @@ Acceptance: `pytest` green, coverage recorded in `progress.md`.
 
 ### Phase 3: SSH-listen wake path
 Design (decided here, coder implements):
-- New config block `"ssh_listen": {"enabled": true, "port": 2222,
+- [x] New config block `"ssh_listen": {"enabled": true, "port": 2222,
   "hold_file": "/run/sleepwake/ssh-hold", "flag_file": "/run/sleepwake/ssh-flag"}`
   — **enabled by default** (user decision 2026-12-22, overrides reviewer's
   disabled-by-default; disable via config).
@@ -66,7 +66,12 @@ Design (decided here, coder implements):
 
 Acceptance: new unit tests (fake socket, connect → hold set, disconnect → hold
 cleared, bind failure → loop survives); all old tests still pass; `simulate`
-shows the hold behavior.
+shows the hold behavior. — DONE: tests/test_ssh_listen.py (8 tests), suite
+87 passed, coverage 95%, `ssh-listen-test` subcommand passes live. Note: the
+ssh hold file is wired into `human_activity()` (where the main hold file is
+checked and the daemon's busy gate lives) rather than `work_blocking()` —
+`work_blocking` returns None whenever hermes is disabled, so it would never
+fire there.
 
 ### Phase 4: QEMU/KVM Debian test VM under `vm/`
 Prerequisite found: `/dev/kvm` exists but no `qemu-system-x86_64`/`qemu-img`

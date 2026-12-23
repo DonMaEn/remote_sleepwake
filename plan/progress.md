@@ -14,3 +14,32 @@
   ssh_listen disabled by default, QEMU stop/cont approved. Posted revision.
 - User override (2026-12-22): ssh_listen **enabled by default** — updated
   task_plan.md Phase 3 + findings.md; posted to @reviewer.
+
+## Session 2 (2026-12-22) — coder: Phases 1-2
+- Phase 1: copied sleepwake.py, pyproject.toml, tests/, hermes-plugin/ from
+  source; sha256 of sleepwake.py matches source (fc355c18...); baseline commit
+  53cb984 "sleepwake 2.0.13 baseline (rework start)". .gitignore merged
+  (+.pytest_cache/, vm/monitor.sock).
+- Phase 2: fresh .venv. Gotcha: system python3.13 Path.exists() propagates
+  PermissionError (2 install tests fail on /root/.hermes); source baseline venv
+  is Python 3.14.9 where exists() returns False. Recreated venv with
+  /home/don/.hermes/tools/python-3.14.9+20261021-linux-x64/bin/python3.14.
+  Result: 79 passed; coverage sleepwake.py 95% (1178 stmts, 58 miss).
+  Commit 4422cb6.
+
+## Session 2 (2026-12-22) — coder: Phase 3 (SSH-listen)
+- DEFAULTS gains `ssh_listen` {enabled: True (user decision), port 2222,
+  hold_file /run/sleepwake/ssh-hold, flag_file /run/sleepwake/ssh-flag}.
+- New section: `_ssh_set_files`, `ssh_flag_active`, `ssh_listener_loop`
+  (accept loop, per-connection serve thread, counter+lock, last disconnect
+  clears both files), `start_ssh_listener` (bind failure → log + None).
+- Wiring: `human_activity` treats ssh hold file as busy ("ssh listener
+  connection"); `on_resume` honors the local flag file (hold + stay awake,
+  no Telegram notice); `run_daemon` starts the listener; `cmd_selftest`
+  disables it; `cmd_status` prints its state; new subcommand
+  `ssh-listen-test` (ephemeral port, real client, asserts set/clear).
+- Tests: tests/test_ssh_listen.py — 8 tests incl. multi-connection clear
+  ordering, bind-failure, flag honored by on_resume. Gotcha: host has a real
+  /var/lib/sleepwake/hold, so tests override hold_file to tmp.
+- Evidence: pytest 87 passed (79 baseline + 8 new); coverage sleepwake.py 95%;
+  `sleepwake.py ssh-listen-test` → SSH-LISTEN TEST PASS.
