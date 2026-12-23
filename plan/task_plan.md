@@ -20,21 +20,21 @@ Constraints:
 ## Phases
 
 ### Phase 1: Scaffold the rework repo
-- [ ] `mkdir ~/projects/sleepwake-rework`, copy `sleepwake.py`, `README.md`,
+- [x] `mkdir ~/projects/sleepwake-rework`, copy `sleepwake.py`, `README.md`,
       `pyproject.toml`, `tests/`, `hermes-plugin/`, `.gitignore` from
       `~/projects/sleepwake` (exclude `.venv`, `.coverage`, `__pycache__`,
       `.pytest_cache`).
-- [ ] `git init` + initial commit "sleepwake 2.0.13 baseline (rework start)".
+- [x] `git init` + initial commit "sleepwake 2.0.13 baseline (rework start)".
 - [ ] Bump `VERSION` to `2.1.0-dev` marker in a later phase, not now.
 
 Acceptance: files byte-identical to source except exclusions; git log has the
 baseline commit.
 
 ### Phase 2: Baseline verification
-- [ ] Fresh `.venv` in the rework dir, `pip install pytest coverage`.
-- [ ] Run full suite: expect 79 green (reviewer verified: 79 collected, 79
+- [x] Fresh `.venv` in the rework dir, `pip install pytest coverage`.
+- [x] Run full suite: expect 79 green (reviewer verified: 79 collected, 79
       passed), same as source repo.
-- [ ] Run coverage: expect ~95% line coverage of `sleepwake.py`.
+- [x] Run coverage: expect ~95% line coverage of `sleepwake.py`.
 
 Acceptance: `pytest` green, coverage recorded in `progress.md`.
 
