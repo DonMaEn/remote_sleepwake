@@ -86,3 +86,8 @@
   options) because bare Alpine has no systemd and the `systemd` package is not
   in its repos; installer requires systemd so install/uninstall cannot run on a
   bare Alpine guest. Documented as OS limitation, not a silent skip.
+- Reviewer directive: relax the installer, don't accept 87/90. Added a
+  non-systemd install path (skip unit enable/daemon-reload when no systemd;
+  still write unit/tmpfiles/config; mkdir unit dir; guard uninstall systemctl).
+  Guarded the three systemd-only test asserts with shutil.which("systemctl").
+  Result: host 90/90; Alpine 90/90 (commit 03d7813). All 3 OSes now 90/90.
