@@ -65,6 +65,10 @@ case "${1:-}" in
     if [ -f "$PIDFILE" ] && sudo kill -0 "$(sudo cat "$PIDFILE")" 2>/dev/null; then
       echo "running (pid $(sudo cat "$PIDFILE"))"
       monitor "info status" || true
+    elif [ -S "$MON" ]; then
+      # pidfile missing but the monitor socket answers: qemu is still up
+      echo "running (no pidfile; monitor socket present)"
+      monitor "info status" || true
     else
       echo "down"
     fi
@@ -74,6 +78,10 @@ case "${1:-}" in
       sudo kill "$(sudo cat "$PIDFILE")" 2>/dev/null || true
       rm -f "$PIDFILE" "$MON"
       echo "VM stopped"
+    elif [ -S "$MON" ]; then
+      sudo pkill -f "qemu-system-x86_64.*monitor.sock" 2>/dev/null || true
+      rm -f "$MON"
+      echo "VM stopped (no pidfile; killed via monitor-socket match)"
     else
       echo "VM not running"
     fi

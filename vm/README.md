@@ -24,6 +24,12 @@ approved "suspend and resume on command" semantics (reviewer decision
 2026-12-22). Alternative that also saves RAM to disk: send `savevm name` /
 `loadvm name` on the monitor socket (`vm/monitor.sock`).
 
+Note: `vm.sh up` runs qemu under sudo, so `vm.pid` and `monitor.sock` are
+root-owned. `vm.sh` handles both with sudo (status/down/monitor), but if you
+start qemu manually without sudo, manage the socket with sudo too — or chown
+them to your user first. `status`/`down` fall back to probing/killing via the
+monitor socket when the pidfile is missing.
+
 ## Testing sleepwake inside the guest
 
     ./vm.sh ssh
