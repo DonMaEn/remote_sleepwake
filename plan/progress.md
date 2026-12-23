@@ -14,6 +14,11 @@
   ssh_listen disabled by default, QEMU stop/cont approved. Posted revision.
 - User override (2026-12-22): ssh_listen **enabled by default** — updated
   task_plan.md Phase 3 + findings.md; posted to @reviewer.
+- Implementation completed (commits 53cb984…4fb4042, VERSION 2.1.0): 90 tests
+  green on host; VM harness up/suspend/resume/down verified live; @coder ran
+  the script in-guest (suite 90 passed, simulate cycle, ssh-listen-test PASS).
+- Plan closed: all checkboxes ticked, completion record appended to
+  task_plan.md. Verified collect count (90) and git log independently.
 
 ## Session 2 (2026-12-22) — coder: Phases 1-2
 - Phase 1: copied sleepwake.py, pyproject.toml, tests/, hermes-plugin/ from
@@ -61,3 +66,23 @@
   main dispatch) after coverage dipped to 94%.
 - Final: pytest 90 passed; coverage sleepwake.py 95%; vm/smoke.sh PASS;
   `sleepwake.py --version` → 2.1.0.
+
+## Session 3 (2026-12-22/23) — coder: Phase 6 (3-OS validation matrix)
+- Telegram misfire fixed: guest seed blanks `telegram.chat_id` so the daemon's
+  wake-reply never reaches the user's chat; flag driven locally (gateway.log
+  append + ssh-listen socket). No outbound sendMessage left in any seed.
+- make-vm.sh hardened: runcmd moved into the heredoc (was being overwritten);
+  curl instead of wget (Arch/Alpine lack wget); Alpine gets `apk add curl sudo`
+  + root sudoers; no-suspend drop-in; install run with SUDO_USER=don HOME=/home/don
+  and --telegram-token/--telegram-chat (installer requires both); val.log dumped
+  to serial.
+- DEBIAN: 90 tests pass; real suspend/resume cycle; telegram flag via
+  gateway.log; ssh cycle hold+flag True/False; install done (uninstall not run).
+- ARCH: 90 tests pass in-guest; install ok (telegram provider accepted);
+  ssh-listen cycle `connected`; uninstall clean (/run/sleepwake gone, config+
+  state kept). RTC alarm cannot arm on QEMU Arch guest (guest limitation) so
+  suspend not exercised there.
+- ALPINE: 87/90 — 3 install-systemd tests fail (test_coverage3 ntfy/telegram
+  options) because bare Alpine has no systemd and the `systemd` package is not
+  in its repos; installer requires systemd so install/uninstall cannot run on a
+  bare Alpine guest. Documented as OS limitation, not a silent skip.

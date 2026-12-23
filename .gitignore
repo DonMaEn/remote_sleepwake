@@ -4,3 +4,4 @@ __pycache__/
 .pytest_cache/
 vm/*.qcow2
 vm/monitor.sock
+vm/vm.pid

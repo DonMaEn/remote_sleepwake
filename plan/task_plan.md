@@ -25,7 +25,7 @@ Constraints:
       `~/projects/sleepwake` (exclude `.venv`, `.coverage`, `__pycache__`,
       `.pytest_cache`).
 - [x] `git init` + initial commit "sleepwake 2.0.13 baseline (rework start)".
-- [ ] Bump `VERSION` to `2.1.0-dev` marker in a later phase, not now.
+- [x] Bump `VERSION` to `2.1.0-dev` marker in a later phase, not now.
 
 Acceptance: files byte-identical to source except exclusions; git log has the
 baseline commit.
@@ -109,4 +109,24 @@ coverage sleepwake.py 95% (unchanged), README has SSH-listen + VM sections,
 VERSION 2.1.0.
 
 ## Next Step
-All phases done — handed to @reviewer for verification.
+None — plan closed. Reviewer verified (commits through `4fb4042`, 90 tests
+green, VM harness live-verified) and @coder ran the script in-guest: suite 90
+passed (Python 3.11.2), `simulate` wake cycle ran real checks,
+`ssh-listen-test` PASS (connect → hold/flag true, disconnect → false). VM is
+down; bring it back with `cd ~/projects/sleepwake-rework/vm && ./vm.sh up`.
+
+## Phase 6 (added 2026-12-22, user request): fresh-OS validation matrix
+- [ ] Debian 12 guest: install, 90-test suite, telegram suspend/wake cycle,
+      ssh cycle — handed to @coder (see progress.md).
+- [ ] Arch Linux guest: same procedure (install, tests, telegram cycle, ssh
+      cycle). Needs a new VM image + harness support in `vm/`.
+- [ ] Alpine guest: same procedure. Watch musl/python packaging differences
+      (alpine python3, no systemd → `suspend_method: direct` path likely).
+- Acceptance per guest: **all 90 tests pass on all 3 OSes** (user requirement
+  2026-12-22 — no silent skips; any failure gets fixed or explicitly
+  documented with reason), **full install AND uninstall behavior verified on
+  each OS** (user requirement 2026-12-22: `install` creates config/service/
+  tmpfiles/state correctly, daemon runs; `uninstall` removes all of it cleanly
+  — verify no leftovers), telegram flag → hold verified in journal, ssh
+  connect → hold/flag true → disconnect → clear verified, actual outputs
+  reported.

@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 
 MON=monitor.sock
 PIDFILE=vm.pid
-IMG=debian.qcow2
+IMG=${VM_IMAGE:-debian.qcow2}
 MEM=2048
 HOSTPORT=2222
 
