@@ -1,0 +1,101 @@
+# task_plan — sleepwake-rework
+
+Goal: rework `~/projects/sleepwake` (v2.0.13, 79 tests, 95% coverage) into
+`~/projects/sleepwake-rework`, preserving every current behavior, and add:
+
+1. **SSH-listen wake path** — a listener that sets the wake flag and holds the
+   machine awake while an SSH connection is active.
+2. **QEMU/KVM Debian test VM** under `vm/` that the user can suspend and resume
+   on command.
+
+Constraints:
+- Preserve: Telegram wake flag via hermes gateway (pending_update_count +
+  gateway.log byte offset), Hermes cron catch-up (gateway ticker + tick
+  fallback), interval suspend with RTC alarm (+ alarm margin), busy signals
+  (hold file, Hermes turn, cron job, local session), systemd/direct suspend
+  methods, wake-reply plugin, install/uninstall.
+- Stdlib-only Python for the daemon (existing convention).
+- Plan files live in `plan/` (this directory).
+
+## Phases
+
+### Phase 1: Scaffold the rework repo
+- [ ] `mkdir ~/projects/sleepwake-rework`, copy `sleepwake.py`, `README.md`,
+      `pyproject.toml`, `tests/`, `hermes-plugin/`, `.gitignore` from
+      `~/projects/sleepwake` (exclude `.venv`, `.coverage`, `__pycache__`,
+      `.pytest_cache`).
+- [ ] `git init` + initial commit "sleepwake 2.0.13 baseline (rework start)".
+- [ ] Bump `VERSION` to `2.1.0-dev` marker in a later phase, not now.
+
+Acceptance: files byte-identical to source except exclusions; git log has the
+baseline commit.
+
+### Phase 2: Baseline verification
+- [ ] Fresh `.venv` in the rework dir, `pip install pytest coverage`.
+- [ ] Run full suite: expect 79 green (reviewer verified: 79 collected, 79
+      passed), same as source repo.
+- [ ] Run coverage: expect ~95% line coverage of `sleepwake.py`.
+
+Acceptance: `pytest` green, coverage recorded in `progress.md`.
+
+### Phase 3: SSH-listen wake path
+Design (decided here, coder implements):
+- New config block `"ssh_listen": {"enabled": true, "port": 2222,
+  "hold_file": "/run/sleepwake/ssh-hold", "flag_file": "/run/sleepwake/ssh-flag"}`
+  — **enabled by default** (user decision 2026-12-22, overrides reviewer's
+  disabled-by-default; disable via config).
+- **Wake-flag mechanism (specified):** the Telegram flag is remote and can't
+  be set locally, so the listener writes a **dedicated local flag file**
+  (`ssh_listen.flag_file`, default `/run/sleepwake/ssh-flag`) that `check()`
+  honors alongside the provider flag (flag TRUE → hold + "staying awake"
+  path), and writes the hold file so an active connection blocks suspend like
+  the existing hold file. No write to `request_file` (that would trigger
+  suspend, not wake). **Tests assert against `flag_file` and `hold_file`.**
+- Daemon spawns a listener **thread** when `ssh_listen.enabled`: binds the
+  port, accepts connections. On accept: write the hold file and the local
+  flag file. On disconnect (and when the last connection closes): clear both.
+  Thread is daemonized; bind failure logs and disables (never kills the
+  loop).
+- Wire the hold file into the existing busy-signal check (`work_blocking`) so
+  an active connection blocks suspend like the existing hold file.
+- New subcommand `ssh-listen-test` (or fold into `simulate`): verify the
+  listener sets/clears the hold on connect/disconnect without root.
+- README section documenting the path and how it interacts with the existing
+  `remote_connection_blocks` (that one counts *existing* SSH sessions; the new
+  listener is its own wake path).
+
+Acceptance: new unit tests (fake socket, connect → hold set, disconnect → hold
+cleared, bind failure → loop survives); all old tests still pass; `simulate`
+shows the hold behavior.
+
+### Phase 4: QEMU/KVM Debian test VM under `vm/`
+Prerequisite found: `/dev/kvm` exists but no `qemu-system-x86_64`/`qemu-img`
+installed — plan includes `apt install qemu-system-x86 qemu-utils` (coder runs
+it; note in findings).
+- `vm/make-vm.sh` — download Debian 12 genericcloud qcow2, resize to 8G,
+  inject a cloud-init/user-data seed (user `don`, ssh key or password, port
+  fwd 2222→22), write `vm/debian.qcow2`.
+- `vm/vm.sh` — commands: `up` (qemu-system-x86_64 -enable-kvm -m 2048, SSH
+      port fwd, monitor socket at `vm/monitor.sock`), `suspend` (QEMU monitor
+      `stop` — pauses the whole guest; **approved by reviewer**; `savevm` stays
+      the documented alternative), `resume` (`cont`), `status`, `down`,
+      `console`.
+- `vm/README.md` — usage: suspend/resume on command, how to run sleepwake
+  inside the guest to test the cycle end-to-end.
+- `.gitignore` entry for `vm/*.qcow2`, `vm/monitor.sock`.
+
+Acceptance: `vm/vm.sh up && vm/vm.sh suspend && vm/vm.sh resume` works on this
+machine; guest reachable via forwarded SSH port; suspend/resume verified via
+monitor.
+
+### Phase 5: Tests, docs, version
+- [ ] Unit tests for the SSH listener (Phase 3) and a shell-level smoke test
+      script for `vm/vm.sh` (dry-run mode so CI doesn't need KVM).
+- [ ] README updates: new features, config keys, VM usage.
+- [ ] `VERSION = "2.1.0"`, commit.
+
+Acceptance: full suite green (old + new), coverage not regressed, README
+documents both new features.
+
+## Next Step
+Phase 1 (scaffold) — pending @reviewer approval of this plan.

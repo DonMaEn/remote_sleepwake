@@ -1,0 +1,8 @@
+name: sleepwake-wake-reply
+version: "1.0.2"
+description: >-
+  First Telegram message after a sleepwake alarm wake gets the automated
+  "Computer waking up" notice instead of an LLM turn.
+author: D Man
+provides_hooks:
+  - post_gateway_admission

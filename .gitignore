@@ -1,4 +1,6 @@
+.venv/
 __pycache__/
 *.pyc
-.venv/
+.pytest_cache/
 vm/*.qcow2
+vm/monitor.sock
