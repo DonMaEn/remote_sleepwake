@@ -52,3 +52,12 @@
 - Live evidence: up → ssh don@127.0.0.1:2222 works; suspend → SSH unreachable;
   resume → SSH alive; status/down fixed (root pidfile needs sudo cat/kill).
 - vm/smoke.sh DRY_RUN → VM SMOKE PASS. vm/README.md written.
+
+## Session 2 (2026-12-22) — coder: Phase 5 (docs/version)
+- README: copied source README (Phase 1 had left the stub), fixed 73→87 test
+  count line, added "SSH-listen wake path" + "Test VM" sections.
+- VERSION 2.0.13 → 2.1.0.
+- Added 3 coverage tests (bad-path _ssh_set_files, directory flag_file,
+  main dispatch) after coverage dipped to 94%.
+- Final: pytest 90 passed; coverage sleepwake.py 95%; vm/smoke.sh PASS;
+  `sleepwake.py --version` → 2.1.0.

@@ -44,7 +44,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-VERSION = "2.0.13"
+VERSION = "2.1.0"
 SERVICE_NAME = "sleepwake"
 INSTALL_DIR = Path("/usr/local/lib/sleepwake")
 UNIT_PATH = Path(f"/etc/systemd/system/{SERVICE_NAME}.service")

@@ -124,3 +124,25 @@ def test_ssh_flag_inactive_does_not_hold(tmp_path, monkeypatch):
 def test_ssh_listen_test_command_passes(tmp_path):
     cfg = _cfg(tmp_path)
     assert sw.cmd_ssh_listen_test(cfg) == 0
+
+
+def test_ssh_set_files_tolerates_bad_paths(tmp_path):
+    blocker = tmp_path / "afile"
+    blocker.write_text("x")
+    cfg = _cfg(tmp_path)
+    cfg["ssh_listen"]["hold_file"] = str(blocker / "sub" / "hold")  # under a file
+    cfg["ssh_listen"]["flag_file"] = ""                              # empty skipped
+    sw._ssh_set_files(cfg, True)   # OSError branches swallowed, no raise
+    sw._ssh_set_files(cfg, False)
+
+
+def test_ssh_flag_active_directory_is_false(tmp_path):
+    cfg = _cfg(tmp_path)
+    d = tmp_path / "flagdir"
+    d.mkdir()
+    cfg["ssh_listen"]["flag_file"] = str(d)
+    assert sw.ssh_flag_active(cfg) is False   # IsADirectoryError -> False
+
+
+def test_main_dispatches_ssh_listen_test():
+    assert sw.main(["ssh-listen-test"]) == 0

@@ -98,13 +98,15 @@ alive again; `status`/`down` fixed for root-owned pidfile (sudo cat/kill);
 `vm/smoke.sh` (DRY_RUN) passes without KVM.
 
 ### Phase 5: Tests, docs, version
-- [ ] Unit tests for the SSH listener (Phase 3) and a shell-level smoke test
+- [x] Unit tests for the SSH listener (Phase 3) and a shell-level smoke test
       script for `vm/vm.sh` (dry-run mode so CI doesn't need KVM).
-- [ ] README updates: new features, config keys, VM usage.
-- [ ] `VERSION = "2.1.0"`, commit.
+- [x] README updates: new features, config keys, VM usage.
+- [x] `VERSION = "2.1.0"`, commit.
 
 Acceptance: full suite green (old + new), coverage not regressed, README
-documents both new features.
+documents both new features. — DONE: 90 passed (79 baseline + 11 new),
+coverage sleepwake.py 95% (unchanged), README has SSH-listen + VM sections,
+VERSION 2.1.0.
 
 ## Next Step
-Phase 1 (scaffold) — pending @reviewer approval of this plan.
+All phases done — handed to @reviewer for verification.
