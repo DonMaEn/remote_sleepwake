@@ -91,7 +91,11 @@ it; note in findings).
 
 Acceptance: `vm/vm.sh up && vm/vm.sh suspend && vm/vm.sh resume` works on this
 machine; guest reachable via forwarded SSH port; suspend/resume verified via
-monitor.
+monitor. — DONE 2026-12-22: qemu 10.0.13 installed (apt); make-vm.sh built
+8G debian.qcow2 + cidata seed; `vm.sh up` booted, `ssh don@127.0.0.1 -p 2222`
+worked (uptime/whoami as don); `suspend` → SSH unreachable; `resume` → SSH
+alive again; `status`/`down` fixed for root-owned pidfile (sudo cat/kill);
+`vm/smoke.sh` (DRY_RUN) passes without KVM.
 
 ### Phase 5: Tests, docs, version
 - [ ] Unit tests for the SSH listener (Phase 3) and a shell-level smoke test

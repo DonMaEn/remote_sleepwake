@@ -1,0 +1,10 @@
+#cloud-config
+hostname: sleepwake-vm
+users:
+  - name: don
+    plain_text_passwd: don
+    lock_passwd: false
+    shell: /bin/bash
+    groups: sudo
+    sudo: ALL=(ALL) NOPASSWD:ALL
+ssh_pwauth: true

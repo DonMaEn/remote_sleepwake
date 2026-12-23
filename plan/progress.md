@@ -43,3 +43,12 @@
   /var/lib/sleepwake/hold, so tests override hold_file to tmp.
 - Evidence: pytest 87 passed (79 baseline + 8 new); coverage sleepwake.py 95%;
   `sleepwake.py ssh-listen-test` → SSH-LISTEN TEST PASS.
+
+## Session 2 (2026-12-22) — coder: Phase 4 (VM)
+- apt installed qemu-system-x86 + qemu-utils (10.0.13) + sshpass.
+- vm/make-vm.sh: Debian 12 genericcloud → 8G debian.qcow2 + seed.img (vfat
+  "cidata": user don/don, sudo NOPASSWD). vm/vm.sh: up/suspend/resume/status/
+  down/console/ssh; monitor via sudo python3 AF_UNIX; DRY_RUN mode.
+- Live evidence: up → ssh don@127.0.0.1:2222 works; suspend → SSH unreachable;
+  resume → SSH alive; status/down fixed (root pidfile needs sudo cat/kill).
+- vm/smoke.sh DRY_RUN → VM SMOKE PASS. vm/README.md written.
