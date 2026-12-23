@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -408,7 +409,8 @@ def test_install_telegram_provider(monkeypatch, tmp_path, capsys):
     assert "f /run/sleepwake/first-message 0666 root root -" in tf
     out = capsys.readouterr().out
     assert "sleepwake installed." in out and "WAKE FLAG = a new Telegram message" in out
-    assert any(c[:2] == ["systemctl", "daemon-reload"] for c in calls)
+    if shutil.which("systemctl"):
+        assert any(c[:2] == ["systemctl", "daemon-reload"] for c in calls)
 
 
 def test_install_ntfy_provider_and_options(monkeypatch, tmp_path, capsys):
@@ -433,7 +435,11 @@ def test_install_ntfy_provider_and_options(monkeypatch, tmp_path, capsys):
     assert marker.exists()
     assert not (tmp_path / "tmpfiles.conf").exists()
     out = capsys.readouterr().out
-    assert "not started: --no-enable" in out and "WAKE FLAG (set it to 'true'" in out
+    if shutil.which("systemctl"):
+        assert "not started: --no-enable" in out
+    else:
+        assert "no systemd" in out
+    assert "WAKE FLAG (set it to 'true'" in out
 
     # service enable fails -> stderr shown
     args2 = sw.build_parser().parse_args(["install", "--no-hermes", "--no-fix-nvidia",
@@ -441,7 +447,8 @@ def test_install_ntfy_provider_and_options(monkeypatch, tmp_path, capsys):
                                           "--flag-provider", "auto"])
     _fake_subprocess(monkeypatch, active="activating", enable_rc=1)
     assert sw.cmd_install(args2) == 0
-    assert "enable failed" in capsys.readouterr().err
+    if shutil.which("systemctl"):
+        assert "enable failed" in capsys.readouterr().err
 
 
 def test_install_error_paths(monkeypatch, tmp_path):

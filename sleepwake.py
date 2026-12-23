@@ -1593,9 +1593,9 @@ def cmd_install(args) -> int:
     if os.geteuid() != 0:
         print("install needs root: run with sudo", file=sys.stderr)
         return 1
-    if not Path("/run/systemd/system").exists():
-        print("systemd is required for the installer (no /run/systemd/system)", file=sys.stderr)
-        return 1
+    systemd_present = Path("/run/systemd/system").exists() and shutil.which("systemctl")
+    if not systemd_present:
+        print("note: no systemd — installing without a service unit; use direct suspend")
     rtc = DEFAULTS["rtc_wakealarm"]
     if not Path(rtc).exists():
         print(f"warning: {rtc} not found — the daemon will refuse to sleep", file=sys.stderr)
@@ -1669,6 +1669,7 @@ def cmd_install(args) -> int:
     CONFIG_PATH.write_text(json.dumps(cfg, indent=2) + "\n")
     os.chmod(CONFIG_PATH, 0o600)
     STATE_DIR.mkdir(parents=True, exist_ok=True)
+    UNIT_PATH.parent.mkdir(parents=True, exist_ok=True)
     UNIT_PATH.write_text(UNIT_TEMPLATE.format(script=installed, config=CONFIG_PATH))
     ctl = [Path(cfg["request_file"]), Path(cfg.get("wake_reply_file") or "")]
     tmpfiles_lines = []
@@ -1696,7 +1697,7 @@ def cmd_install(args) -> int:
 
     # retire the older suspend-sentry helper if present
     for old in ("suspend-sentry",):
-        if Path(f"/etc/systemd/system/{old}.service").exists():
+        if systemd_present and Path(f"/etc/systemd/system/{old}.service").exists():
             subprocess.run(["systemctl", "disable", "--now", old], capture_output=True)
             print(f"note: disabled old service {old}")
 
@@ -1705,17 +1706,20 @@ def cmd_install(args) -> int:
         if msg:
             print(f"nvidia sleep script: {msg}")
 
-    subprocess.run(["systemctl", "daemon-reload"], check=False)
-    if args.no_enable:
-        print("installed (not started: --no-enable)")
+    if systemd_present:
+        subprocess.run(["systemctl", "daemon-reload"], check=False)
+        if args.no_enable:
+            print("installed (not started: --no-enable)")
+        else:
+            r = subprocess.run(["systemctl", "enable", "--now", SERVICE_NAME], capture_output=True, text=True)
+            if r.returncode != 0:
+                print(r.stderr.strip(), file=sys.stderr)
+            time.sleep(1.5)
+            act = subprocess.run(["systemctl", "is-active", SERVICE_NAME],
+                                 capture_output=True, text=True).stdout.strip()
+            print(f"service {SERVICE_NAME}: {act}")
     else:
-        r = subprocess.run(["systemctl", "enable", "--now", SERVICE_NAME], capture_output=True, text=True)
-        if r.returncode != 0:
-            print(r.stderr.strip(), file=sys.stderr)
-        time.sleep(1.5)
-        act = subprocess.run(["systemctl", "is-active", SERVICE_NAME],
-                             capture_output=True, text=True).stdout.strip()
-        print(f"service {SERVICE_NAME}: {act}")
+        print("installed (no systemd: start with `python3 %s daemon` or a cron @reboot)" % installed)
 
     # --- summary -------------------------------------------------------------
     print()
@@ -1764,7 +1768,8 @@ def cmd_uninstall(args) -> int:
     if os.geteuid() != 0:
         print("uninstall needs root: run with sudo", file=sys.stderr)
         return 1
-    subprocess.run(["systemctl", "disable", "--now", SERVICE_NAME], capture_output=True)
+    if shutil.which("systemctl"):
+        subprocess.run(["systemctl", "disable", "--now", SERVICE_NAME], capture_output=True)
     for p in (UNIT_PATH, INSTALL_DIR / "sleepwake.py"):
         try:
             p.unlink()
@@ -1774,7 +1779,8 @@ def cmd_uninstall(args) -> int:
         INSTALL_DIR.rmdir()
     except OSError:
         pass
-    subprocess.run(["systemctl", "daemon-reload"], check=False)
+    if shutil.which("systemctl"):
+        subprocess.run(["systemctl", "daemon-reload"], check=False)
     print("sleepwake uninstalled (config and state kept: /etc/sleepwake.json, /var/lib/sleepwake)")
     return 0
 

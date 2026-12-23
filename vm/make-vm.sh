@@ -56,7 +56,7 @@ runcmd:
   - |
     exec > /var/log/val.log 2>&1
     echo "=== START $(date) ==="
-    command -v apk >/dev/null 2>&1 && apk add --no-cache curl sudo systemd
+    command -v apk >/dev/null 2>&1 && apk add --no-cache curl sudo
     command -v apk >/dev/null 2>&1 && echo 'root ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/root && chmod 440 /etc/sudoers.d/root
     sudo systemctl enable --now sshd >/dev/null 2>&1
     cd /home/don
